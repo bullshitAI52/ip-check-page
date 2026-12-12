@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>当前网络</title>
+<meta name="description" content="显示当前 IP、归属地、运营商与本机浏览器网络状态">
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#eef2f7; --surface:#ffffff; --text:#0f172a; --dim:#52637a;
+    --border:#d7e0ec; --accent:#16a34a; --on-accent:#ffffff; --danger:#dc2626;
+    --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0f172a; --surface:#1b2336; --text:#f8fafc; --dim:#9fb0c7;
+      --border:#334155; --accent:#22c55e; --on-accent:#0f172a; --danger:#f87171;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-text-size-adjust:100%;
+  }
+  main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 2.5rem}
+  .card{
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--radius);padding:1.5rem 1.25rem;
+  }
+  .hero{text-align:center}
+  .label{
+    display:flex;align-items:center;justify-content:center;gap:.5rem;
+    margin:0;font-size:.875rem;font-weight:500;color:var(--dim);
+  }
+  .dot{width:.625rem;height:.625rem;border-radius:9999px;background:var(--dim)}
+  .dot.ok{background:var(--accent)}
+  .dot.pulse{animation:pulse 1s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  @media (prefers-reduced-motion: reduce){.dot.pulse,.spin{animation:none}}
+  .ip{
+    margin:0;padding:1rem 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:2.25rem;font-weight:700;word-break:break-all;user-select:all;line-height:1.15;
+  }
+  @media (min-width:640px){.ip{font-size:3rem}}
+  .loc{margin:0;font-size:1rem;color:var(--dim)}
+  .btn{
+    display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;
+    margin-top:1.25rem;padding:0 1.5rem;border:0;border-radius:9999px;
+    background:var(--accent);color:var(--on-accent);
+    font-size:1rem;font-weight:600;cursor:pointer;
+  }
+  .btn:active{opacity:.8}
+  .refresh{
+    display:flex;align-items:center;justify-content:center;gap:.5rem;
+    width:100%;min-height:3rem;margin-top:1rem;
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--radius);color:var(--text);
+    font-size:1rem;font-weight:600;cursor:pointer;
+  }
+  .refresh:active{opacity:.8}
+  .refresh:disabled{opacity:.5}
+  .spin{animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .panel{margin-top:1rem;padding:1rem 1.25rem}
+  .panel h2{margin:0 0 .25rem;font-size:1rem;font-weight:600}
+  dl{margin:0}
+  .row{
+    display:flex;align-items:baseline;justify-content:space-between;gap:1rem;
+    padding:.625rem 0;border-top:1px solid color-mix(in srgb,var(--border) 60%,transparent);
+  }
+  .row:first-child{border-top:0}
+  dt{flex-shrink:0;font-size:.875rem;color:var(--dim)}
+  dd{margin:0;min-width:0;text-align:right;font-size:.9375rem;font-weight:500;overflow-wrap:anywhere}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .error{padding:1rem 0}
+  .error .t{margin:0;font-size:1.125rem;font-weight:600;color:var(--danger)}
+  .error .m{margin:.5rem 0 0;font-size:.875rem;color:var(--dim);overflow-wrap:anywhere}
+  .loading{padding:1.5rem 0;font-family:ui-monospace,Menlo,monospace;font-size:1.875rem;color:var(--dim)}
+  .note-area{margin-top:1rem}
+  .note-chip{
+    display:inline-block;padding:.375rem 1rem;border-radius:9999px;
+    background:color-mix(in srgb,var(--accent) 15%,transparent);
+    color:var(--accent);font-size:1rem;font-weight:600;
+  }
+  .link-btn{
+    min-height:2.25rem;padding:0 .5rem;border:0;background:none;cursor:pointer;
+    font-size:.875rem;color:var(--dim);text-decoration:underline;text-underline-offset:4px;
+  }
+  .link-btn.danger{color:var(--danger)}
+  .note-edit{max-width:24rem;margin:0 auto}
+  .note-edit .row-input{display:flex;gap:.5rem}
+  .note-edit input{
+    flex:1;min-width:0;min-height:2.75rem;padding:0 1rem;border-radius:9999px;
+    border:1px solid var(--border);background:var(--bg);color:var(--text);
+    font-size:1rem;outline:none;
+  }
+  .note-edit input:focus{border-color:var(--accent)}
+  .note-edit .save{
+    flex-shrink:0;min-height:2.75rem;padding:0 1.25rem;border:0;border-radius:9999px;
+    background:var(--accent);color:var(--on-accent);font-size:1rem;font-weight:600;cursor:pointer;
+  }
+  .note-edit .cancel{
+    flex-shrink:0;min-height:2.75rem;padding:0 1rem;border-radius:9999px;
+    border:1px solid var(--border);background:none;color:var(--dim);font-size:1rem;cursor:pointer;
+  }
+  .suggestions{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;margin-top:.75rem}
+  .suggestions button{
+    min-height:2.25rem;padding:0 1rem;border-radius:9999px;cursor:pointer;
+    border:1px solid var(--border);background:none;color:var(--text);font-size:.875rem;
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="card hero">
+    <p class="label"><span class="dot" id="dot"></span><span id="ip-label">当前 IP</span></p>
+    <div id="hero-body"><p class="loading">查询中…</p></div>
+  </section>
+
+  <button class="refresh" id="refresh" type="button">
+    <svg id="refresh-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+    <span id="refresh-text">刷新重查</span>
+  </button>
+
+  <section class="card panel">
+    <h2>IP 详情</h2>
+    <dl id="ip-rows"></dl>
+  </section>
+
+  <section class="card panel">
+    <h2>本机浏览器</h2>
+    <dl id="client-rows"></dl>
+  </section>
+</main>
+
+<script>
+"use strict";
+// Pure frontend: public IP APIs are called directly from the visitor's
+// browser, so the IP shown is the visitor's own. Sources in order:
+// ipwho.is -> ipapi.co -> api.ipify.org (+ ipwho.is detail) -> ipinfo.io.
+const $ = (id) => document.getElementById(id);
+const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const obj = (v) => (typeof v === "object" && v !== null ? v : {});
+const UNKNOWN = "浏览器未提供";
+let currentIp = null;
+let copiedTimer = null;
+
+// Per-IP notes in localStorage: { [ip]: "家里宽带" }
+const NOTES_KEY = "current-network-ip-notes";
+const NOTE_SUGGESTIONS = ["家里宽带", "公司", "流量", "VPN"];
+function loadNotes() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(NOTES_KEY) || "{}");
+    return typeof parsed === "object" && parsed !== null ? parsed : {};
+  } catch { return {}; }
+}
+function saveNote(ip, note) {
+  try {
+    const notes = loadNotes();
+    if (note) notes[ip] = note; else delete notes[ip];
+    localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+  } catch { /* storage unavailable */ }
+}
+
+function renderNote() {
+  const area = $("note-area");
+  if (!area || !currentIp) return;
+  const note = loadNotes()[currentIp] || null;
+  if (note) {
+    area.innerHTML =
+      `<span class="note-chip"></span>
+       <button class="link-btn" id="note-edit-btn" type="button">编辑备注</button>
+       <button class="link-btn danger" id="note-del-btn" type="button">删除</button>`;
+    area.querySelector(".note-chip").textContent = note;
+    $("note-edit-btn").addEventListener("click", () => renderNoteEditor(note));
+    $("note-del-btn").addEventListener("click", () => {
+      saveNote(currentIp, null);
+      renderNote();
+    });
+  } else {
+    area.innerHTML =
+      `<button class="link-btn" id="note-add-btn" type="button">+ 给这个 IP 加备注</button>`;
+    $("note-add-btn").addEventListener("click", () => renderNoteEditor(""));
+  }
+}
+
+function renderNoteEditor(draft) {
+  const area = $("note-area");
+  area.innerHTML =
+    `<div class="note-edit">
+       <div class="row-input">
+         <input id="note-input" aria-label="IP 备注" maxlength="30"
+                placeholder="这个 IP 是什么网？如家里宽带">
+         <button class="save" id="note-save-btn" type="button">保存</button>
+         <button class="cancel" id="note-cancel-btn" type="button">取消</button>
+       </div>
+       <div class="suggestions"></div>
+     </div>`;
+  const input = $("note-input");
+  input.value = draft;
+  input.focus();
+  const commit = (value) => {
+    saveNote(currentIp, value.trim() || null);
+    renderNote();
+  };
+  $("note-save-btn").addEventListener("click", () => commit(input.value));
+  $("note-cancel-btn").addEventListener("click", renderNote);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") commit(input.value);
+    if (e.key === "Escape") renderNote();
+  });
+  const sug = area.querySelector(".suggestions");
+  NOTE_SUGGESTIONS.forEach((s) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = s;
+    b.addEventListener("click", () => commit(s));
+    sug.appendChild(b);
+  });
+}
+
+async function fetchJson(url) {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(6000),
+    headers: { accept: "application/json" },
+  });
+  const data = await res.json().catch(() => null);
+  const record = obj(data);
+  if (!res.ok && !str(record.ip)) throw new Error("HTTP " + res.status);
+  return record;
+}
+
+function fromIpwho(d, source) {
+  if (d.success !== true || !str(d.ip)) throw new Error(str(d.message) || "查询失败");
+  const conn = obj(d.connection), tz = obj(d.timezone), asnNum = num(conn.asn);
+  return {
+    ip: str(d.ip), ipType: str(d.type), country: str(d.country),
+    region: str(d.region), city: str(d.city), isp: str(conn.isp),
+    org: str(conn.org), asn: asnNum !== null ? "AS" + asnNum : null,
+    timezone: str(tz.id), latitude: num(d.latitude),
+    longitude: num(d.longitude), source,
+  };
+}
+
+async function lookupIp() {
+  const errors = [];
+  try { return fromIpwho(await fetchJson("https://ipwho.is/"), "ipwho.is"); }
+  catch (e) { errors.push("ipwho.is: " + e.message); }
+
+  try {
+    const d = await fetchJson("https://ipapi.co/json/");
+    if (!str(d.ip) || d.error === true) throw new Error(str(d.reason) || "查询失败");
+    const ip = str(d.ip);
+    return {
+      ip, ipType: ip.includes(":") ? "IPv6" : "IPv4",
+      country: str(d.country_name) || str(d.country), region: str(d.region),
+      city: str(d.city), isp: str(d.org), org: str(d.org), asn: str(d.asn),
+      timezone: str(d.timezone), latitude: num(d.latitude),
+      longitude: num(d.longitude), source: "ipapi.co",
+    };
+  } catch (e) { errors.push("ipapi.co: " + e.message); }
+
+  try {
+    const d = await fetchJson("https://api.ipify.org?format=json");
+    const ip = str(d.ip);
+    if (!ip) throw new Error("未返回 IP");
+    try {
+      return fromIpwho(
+        await fetchJson("https://ipwho.is/" + encodeURIComponent(ip)),
+        "api.ipify.org + ipwho.is"
+      );
+    } catch {
+      return {
+        ip, ipType: ip.includes(":") ? "IPv6" : "IPv4", country: null,
+        region: null, city: null, isp: null, org: null, asn: null,
+        timezone: null, latitude: null, longitude: null, source: "api.ipify.org",
+      };
+    }
+  } catch (e) { errors.push("api.ipify.org: " + e.message); }
+
+  try {
+    const d = await fetchJson("https://ipinfo.io/json");
+    const ip = str(d.ip);
+    if (!ip) throw new Error("未返回 IP");
+    const orgRaw = str(d.org);
+    const m = orgRaw && orgRaw.match(/^(AS\d+)\s+(.*)$/i);
+    const loc = str(d.loc) ? str(d.loc).split(",").map(Number) : null;
+    return {
+      ip, ipType: ip.includes(":") ? "IPv6" : "IPv4", country: str(d.country),
+      region: str(d.region), city: str(d.city),
+      isp: m ? m[2] : orgRaw, org: m ? m[2] : orgRaw,
+      asn: m ? m[1].toUpperCase() : null, timezone: str(d.timezone),
+      latitude: loc && Number.isFinite(loc[0]) ? loc[0] : null,
+      longitude: loc && Number.isFinite(loc[1]) ? loc[1] : null,
+      source: "ipinfo.io",
+    };
+  } catch (e) { errors.push("ipinfo.io: " + e.message); }
+
+  throw new Error(errors.join("；"));
+}
+
+function rowsHtml(rows) {
+  return rows.map(([label, value, mono]) =>
+    `<div class="row"><dt>${label}</dt><dd class="${mono ? "mono" : ""}"></dd></div>`
+  ).join("");
+}
+function fillRows(el, rows) {
+  el.innerHTML = rowsHtml(rows);
+  [...el.querySelectorAll("dd")].forEach((dd, i) => { dd.textContent = rows[i][1]; });
+}
+
+function renderClient() {
+  const conn = navigator.connection;
+  fillRows($("client-rows"), [
+    ["在线状态", navigator.onLine ? "在线" : "离线"],
+    ["网络类型", conn ? [conn.type, conn.effectiveType].filter(Boolean).join(" · ") || UNKNOWN : UNKNOWN, 1],
+    ["下行速率（估算）", conn && typeof conn.downlink === "number" ? conn.downlink + " Mbps" : UNKNOWN, 1],
+    ["往返延迟 RTT（估算）", conn && typeof conn.rtt === "number" ? conn.rtt + " ms" : UNKNOWN, 1],
+    ["省流量模式", !conn || typeof conn.saveData !== "boolean" ? UNKNOWN : conn.saveData ? "已开启" : "未开启"],
+    ["语言", navigator.language, 1],
+    ["语言偏好", (navigator.languages || [navigator.language]).join("、"), 1],
+    ["屏幕尺寸", screen.width + " × " + screen.height, 1],
+    ["窗口尺寸", innerWidth + " × " + innerHeight, 1],
+    ["像素比 DPR", String(devicePixelRatio), 1],
+    ["本机时区", Intl.DateTimeFormat().resolvedOptions().timeZone, 1],
+  ]);
+}
+
+async function copyIp(btn) {
+  if (!currentIp) return;
+  try { await navigator.clipboard.writeText(currentIp); }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = currentIp;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+  btn.querySelector("span").textContent = "已复制";
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => {
+    const s = btn.querySelector("span");
+    if (s) s.textContent = "复制 IP";
+  }, 2000);
+}
+
+let runId = 0;
+async function run() {
+  const id = ++runId;
+  const btn = $("refresh");
+  btn.disabled = true;
+  $("refresh-text").textContent = "查询中…";
+  $("refresh-icon").classList.add("spin");
+  $("dot").classList.add("pulse");
+  renderClient();
+  const started = performance.now();
+  try {
+    const info = await lookupIp();
+    if (runId !== id) return;
+    currentIp = info.ip;
+    const location = [info.country, info.region, info.city].filter(Boolean).join(" · ");
+    $("dot").classList.add("ok");
+    $("ip-label").textContent = "当前 IP" + (info.ipType ? "（" + info.ipType + "）" : "");
+    $("hero-body").innerHTML =
+      `<p class="ip"></p>` +
+      (location ? `<p class="loc"></p>` : "") +
+      `<div class="note-area" id="note-area"></div>` +
+      `<button class="btn" id="copy" type="button">
+         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+         <span>复制 IP</span>
+       </button>`;
+    $("hero-body").querySelector(".ip").textContent = info.ip;
+    if (location) $("hero-body").querySelector(".loc").textContent = location;
+    renderNote();
+    $("copy").addEventListener("click", (e) => copyIp(e.currentTarget));
+    fillRows($("ip-rows"), [
+      ["归属地", location || "—"],
+      ["运营商", info.isp || "—"],
+      ["ASN", info.asn || "—", 1],
+      ["组织", info.org || "—"],
+      ["时区", info.timezone || "—", 1],
+      ["经纬度", info.latitude != null && info.longitude != null
+        ? info.latitude.toFixed(4) + ", " + info.longitude.toFixed(4) : "—", 1],
+      ["查询源", info.source, 1],
+      ["查询耗时", Math.round(performance.now() - started) + " ms", 1],
+      ["查询时间", new Date().toLocaleTimeString("zh-CN", { hour12: false }), 1],
+    ]);
+  } catch (e) {
+    if (runId !== id) return;
+    currentIp = null;
+    $("dot").classList.remove("ok");
+    $("hero-body").innerHTML =
+      `<div class="error"><p class="t">查询失败</p><p class="m"></p></div>`;
+    $("hero-body").querySelector(".m").textContent = e.message;
+    fillRows($("ip-rows"), [
+      ["归属地", "—"], ["运营商", "—"], ["ASN", "—", 1], ["组织", "—"],
+      ["时区", "—", 1], ["经纬度", "—", 1], ["查询源", "—", 1],
+      ["查询耗时", "—", 1],
+      ["查询时间", new Date().toLocaleTimeString("zh-CN", { hour12: false }), 1],
+    ]);
+  } finally {
+    if (runId === id) {
+      btn.disabled = false;
+      $("refresh-text").textContent = "刷新重查";
+      $("refresh-icon").classList.remove("spin");
+      $("dot").classList.remove("pulse");
+    }
+  }
+}
+
+$("refresh").addEventListener("click", run);
+addEventListener("online", renderClient);
+addEventListener("offline", renderClient);
+addEventListener("resize", renderClient);
+if (navigator.connection) navigator.connection.addEventListener("change", renderClient);
+run();
+</script>
+</body>
+</html>
