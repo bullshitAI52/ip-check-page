@@ -9,13 +9,13 @@
   :root{
     color-scheme: light dark;
     --bg:#eef2f7; --surface:#ffffff; --text:#0f172a; --dim:#52637a;
-    --border:#d7e0ec; --accent:#16a34a; --on-accent:#ffffff; --danger:#dc2626;
+    --border:#d7e0ec; --accent:#16a34a; --on-accent:#ffffff; --warn:#d97706; --danger:#dc2626;
     --radius:16px;
   }
   @media (prefers-color-scheme: dark){
     :root{
       --bg:#0f172a; --surface:#1b2336; --text:#f8fafc; --dim:#9fb0c7;
-      --border:#334155; --accent:#22c55e; --on-accent:#0f172a; --danger:#f87171;
+      --border:#334155; --accent:#22c55e; --on-accent:#0f172a; --warn:#fbbf24; --danger:#f87171;
     }
   }
   *{box-sizing:border-box}
@@ -110,6 +110,34 @@
     min-height:2.25rem;padding:0 1rem;border-radius:9999px;cursor:pointer;
     border:1px solid var(--border);background:none;color:var(--text);font-size:.875rem;
   }
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.25rem}
+  .panel-head h2{margin:0}
+  .retest{
+    flex-shrink:0;min-height:2.25rem;padding:0 1rem;border-radius:9999px;cursor:pointer;
+    border:1px solid var(--border);background:none;color:var(--text);
+    font-size:.875rem;font-weight:500;
+  }
+  .retest:active{opacity:.8}
+  .retest:disabled{opacity:.5}
+  .lat-row{align-items:center}
+  .lat-name{font-size:.9375rem;font-weight:500;color:var(--text)}
+  .lat-host{margin-left:.5rem;font-family:ui-monospace,Menlo,monospace;font-size:.75rem;color:var(--dim);overflow-wrap:anywhere}
+  .lat-val{display:flex;align-items:center;gap:.5rem;flex-shrink:0}
+  .lat-dot{width:.625rem;height:.625rem;border-radius:9999px;background:var(--dim)}
+  .lat-dot.fast{background:var(--accent)}
+  .lat-dot.ok{background:var(--warn)}
+  .lat-dot.slow{background:#f97316}
+  .lat-dot.bad{background:var(--danger)}
+  .lat-dot.wait{opacity:.4}
+  .lat-dot.testing{animation:pulse 1s ease-in-out infinite}
+  @media (prefers-reduced-motion: reduce){.lat-dot.testing{animation:none}}
+  .lat-ms{font-family:ui-monospace,Menlo,monospace;font-size:.9375rem;font-weight:600}
+  .lat-ms.fast{color:var(--accent)}
+  .lat-ms.ok{color:var(--warn)}
+  .lat-ms.slow{color:#f97316}
+  .lat-ms.bad{color:var(--danger)}
+  .lat-grade{font-size:.875rem;color:var(--dim)}
+  .lat-err{font-size:.9375rem;font-weight:500;color:var(--danger)}
 </style>
 </head>
 <body>
@@ -127,6 +155,14 @@
   <section class="card panel">
     <h2>IP 详情</h2>
     <dl id="ip-rows"></dl>
+  </section>
+
+  <section class="card panel">
+    <div class="panel-head">
+      <h2>延迟测试</h2>
+      <button class="retest" id="latency-retest" type="button">重测</button>
+    </div>
+    <dl id="latency-rows"></dl>
   </section>
 
   <section class="card panel">
@@ -348,6 +384,93 @@ async function copyIp(btn) {
   }, 2000);
 }
 
+// Latency test: timed no-cors fetches to well-known sites' favicons, two
+// attempts each keeping the faster; sites run one at a time so they don't
+// contend. Google last — unreachable shows 超时, itself useful signal.
+const LATENCY_TARGETS = [
+  ["百度", "www.baidu.com"],
+  ["腾讯", "www.qq.com"],
+  ["阿里云", "www.aliyun.com"],
+  ["GitHub", "github.com"],
+  ["Cloudflare", "www.cloudflare.com"],
+  ["Google", "www.google.com"],
+];
+let latencyRunId = 0;
+
+function latencyGrade(ms) {
+  if (ms < 100) return ["fast", "很快"];
+  if (ms < 300) return ["ok", "正常"];
+  if (ms < 800) return ["slow", "偏慢"];
+  return ["bad", "很慢"];
+}
+
+async function measureOnce(url) {
+  const started = performance.now();
+  await fetch(url + "?t=" + Date.now() + "-" + Math.random().toString(36).slice(2), {
+    mode: "no-cors",
+    cache: "no-store",
+    signal: AbortSignal.timeout(4000),
+  });
+  return Math.round(performance.now() - started);
+}
+
+async function measureLatency(host) {
+  const url = "https://" + host + "/favicon.ico";
+  const first = await measureOnce(url);
+  try { return Math.min(first, await measureOnce(url)); }
+  catch { return first; }
+}
+
+function renderLatencyRows(results) {
+  const ok = results.filter((r) => r && r.ms != null);
+  const avg = ok.length
+    ? Math.round(ok.reduce((s, r) => s + r.ms, 0) / ok.length) +
+      " ms（" + ok.length + " 个站点）"
+    : "—";
+  $("latency-rows").innerHTML =
+    LATENCY_TARGETS.map(([name, host], i) => {
+      const r = results[i];
+      let val;
+      if (r && r.ms != null) {
+        const [cls, label] = latencyGrade(r.ms);
+        val = `<span class="lat-dot ${cls}"></span><span class="lat-ms ${cls}">${r.ms} ms</span><span class="lat-grade">${label}</span>`;
+      } else if (r && r.error) {
+        val = `<span class="lat-dot bad"></span><span class="lat-err">${r.timeout ? "超时" : "无法连接"}</span>`;
+      } else if (r && r.testing) {
+        val = `<span class="lat-dot testing"></span><span class="lat-grade">测试中…</span>`;
+      } else {
+        val = `<span class="lat-dot wait"></span><span class="lat-grade">等待</span>`;
+      }
+      return `<div class="row lat-row"><dt><span class="lat-name">${name}</span><span class="lat-host">${host}</span></dt><dd class="lat-val">${val}</dd></div>`;
+    }).join("") +
+    `<div class="row"><dt>平均延迟</dt><dd class="mono">${avg}</dd></div>`;
+}
+
+async function runLatency() {
+  const id = ++latencyRunId;
+  const btn = $("latency-retest");
+  btn.disabled = true;
+  btn.textContent = "测试中…";
+  const results = LATENCY_TARGETS.map(() => null);
+  renderLatencyRows(results);
+  for (let i = 0; i < LATENCY_TARGETS.length; i++) {
+    if (latencyRunId !== id) return;
+    results[i] = { testing: true };
+    renderLatencyRows(results);
+    try {
+      results[i] = { ms: await measureLatency(LATENCY_TARGETS[i][1]) };
+    } catch (e) {
+      results[i] = { error: true, timeout: !!e && e.name === "TimeoutError" };
+    }
+    if (latencyRunId !== id) return;
+    renderLatencyRows(results);
+  }
+  if (latencyRunId === id) {
+    btn.disabled = false;
+    btn.textContent = "重测";
+  }
+}
+
 let runId = 0;
 async function run() {
   const id = ++runId;
@@ -412,12 +535,14 @@ async function run() {
   }
 }
 
-$("refresh").addEventListener("click", run);
+$("refresh").addEventListener("click", () => { run(); runLatency(); });
+$("latency-retest").addEventListener("click", runLatency);
 addEventListener("online", renderClient);
 addEventListener("offline", renderClient);
 addEventListener("resize", renderClient);
 if (navigator.connection) navigator.connection.addEventListener("change", renderClient);
 run();
+runLatency();
 </script>
 </body>
 </html>
