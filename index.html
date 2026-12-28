@@ -544,5 +544,12 @@ if (navigator.connection) navigator.connection.addEventListener("change", render
 run();
 runLatency();
 </script>
+
+<!-- 第一性原理泼冷水 2026-12-29 -->
+<section style="max-width:860px;margin:32px auto;padding:20px 18px;border-top:3px solid rgba(127,127,127,.45);background:rgba(127,127,127,.08);border-radius:12px;font-size:14px;line-height:1.75;text-align:left;">
+<h2 style="font-size:18px;margin:0 0 4px;">🧊 第一性原理泼冷水（7问）</h2>
+<p style="margin:0 0 10px;opacity:.75;">给自己看的：这是仪表，不是结论。</p>
+<ol style="margin:0;padding-left:22px;"><li style="margin:8px 0;"><b>1 拆到底：</b>它只是替你问第三方接口「我现在的出口 IP 是什么」，再加上浏览器自报的信息。页面本身什么都测不出来，结果全看接口脸色。</li><li style="margin:8px 0;"><b>2 理想与实际的差距：</b>理想是一打开就知道自己走的哪条线、安不安全；实际是 IP 归属库经常不准，延迟只是那一秒的数值，分流规则下这个结果也代表不了所有 App 的出口。</li><li style="margin:8px 0;"><b>3 缺陷与没想到的：</b>钱：靠免费接口，接口限流或改版就空白。人：结果要自己会解读，看不懂等于白查。规则/封号：页面本身不封号，但拿它误判线路、把敏感账号走错出口，封的是账号。兜底：应该多源对照，单源结果别全信。维护：接口一变就得改页面，没人盯着。</li><li style="margin:8px 0;"><b>4 最坏亏多少：</b>页面本身亏不了钱。最坏是误判：以为走的是 A 线其实走 B 线，账号被风控或关联，损失在账号不在这页。</li><li style="margin:8px 0;"><b>5 更好的工作流：</b>固定 2–3 个源对照并标注查询时间；真要确认某个账号的出口，就在那个服务本身的登录记录里看，别拿这页当证据。</li><li style="margin:8px 0;"><b>6 哪里不成熟：</b>没有历史记录、不能和自己的分流规则对照、延迟是单点测试，波动大时没有参考系。</li><li style="margin:8px 0;"><b>7 实在判断 / 最小试法 / 继续与停止信号：</b>判断：当仪表用，别当结论。最小试法：换节点前后各查一次，看结果是否符合预期。继续信号：结果次次对得上预期。停止信号：接口常挂或结果对不上，就换源，别硬信这一页。</li></ol>
+</section>
 </body>
 </html>
